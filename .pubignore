@@ -1,0 +1,29 @@
+# Note: when .pubignore is present, pub ignores .gitignore in this directory.
+
+# Build & tool artefacts
+.dart_tool/
+.packages
+build/
+pubspec.lock
+coverage/
+doc/api/
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# Repository-only tooling, CI, and hybrid multi-platform demo app
+.github/
+tool/
+example_hybrid/
+
+# Example build artefacts (keep example/ source for pub.dev Example tab)
+example/build/
+example/.dart_tool/
+example/.flutter-plugins
+example/.flutter-plugins-dependencies
+example/pubspec.lock

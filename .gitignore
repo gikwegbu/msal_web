@@ -1,0 +1,34 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec.lock
+coverage/
+doc/api/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# macOS
+.DS_Store
+
+# Example build outputs
+example/build/
+example/.dart_tool/
+example/.flutter-plugins
+example/.flutter-plugins-dependencies
+example/pubspec.lock
+
+example_hybrid/build/
+example_hybrid/.dart_tool/
+example_hybrid/.flutter-plugins
+example_hybrid/.flutter-plugins-dependencies
+example_hybrid/pubspec.lock
+example_hybrid/android/.gradle/
+example_hybrid/android/local.properties
+example_hybrid/ios/Pods/
+example_hybrid/ios/.symlinks/

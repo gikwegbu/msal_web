@@ -1,0 +1,40 @@
+name: msal_web
+description: >-
+  Microsoft Entra ID (Azure AD) single sign-on for Flutter web using MSAL.js
+  via dart:js_interop, with Wasm support and safe non-web stubs.
+version: 0.0.1
+homepage: https://github.com/gikwegbu/msal_web
+repository: https://github.com/gikwegbu/msal_web
+issue_tracker: https://github.com/gikwegbu/msal_web/issues
+
+topics:
+  - msal
+  - azure
+  - entra-id
+  - authentication
+  - web
+
+platforms:
+  web:
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: '>=4.0.0 <7.0.0'
+  flutter_test:
+    sdk: flutter
+  test: ^1.25.0
+
+flutter:
+  assets:
+    - assets/msal-browser.min.js
+    - assets/msal-redirect-bridge.min.js
+    - assets/msal-redirect-bridge-init.js
+    - assets/redirect.html
+    - assets/redirect_bundled.html

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Microsoft Authentication</title>
+</head>
+<body>
+  <!--
+    MSAL.js v5 redirect bridge page for msal_web.
+    Copy this file into your Flutter app's web/redirect.html.
+
+    IMPORTANT:
+    - Do NOT serve Cross-Origin-Opener-Policy (COOP) headers on this page.
+    - Configure your web server so /redirect.html is served statically and NOT
+      rewritten to index.html.
+    - No inline scripts are used so strict Content-Security-Policy
+      (script-src 'self') works without 'unsafe-inline'.
+  -->
+  <script src="assets/packages/msal_web/assets/msal-redirect-bridge.min.js"></script>
+  <script src="assets/packages/msal_web/assets/msal-redirect-bridge-init.js"></script>
+</body>
+</html>
