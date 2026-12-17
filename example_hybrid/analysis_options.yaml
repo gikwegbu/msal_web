@@ -5,3 +5,7 @@ analyzer:
     strict-casts: true
     strict-inference: true
     strict-raw-types: true
+  errors:
+    # Keep package:flutter/material.dart compatible with Flutter >=3.22.0
+    # while Flutter >=3.47.0 deprecates it in favour of package:material_ui.
+    deprecated_member_use: ignore

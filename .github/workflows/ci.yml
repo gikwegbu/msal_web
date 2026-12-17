@@ -27,14 +27,17 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies (root)
-        run: flutter pub get
+      - name: Install dependencies (root, example, and hybrid example)
+        run: |
+          flutter pub get
+          (cd example && flutter pub get)
+          (cd example_hybrid && flutter pub get)
 
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed lib test example/lib example/test example_hybrid/lib example_hybrid/test
 
       - name: Analyze package
-        run: flutter analyze --fatal-infos
+        run: flutter analyze --fatal-infos lib test
 
       - name: Run VM tests
         run: flutter test
@@ -45,7 +48,6 @@ jobs:
       - name: Analyze and test example app
         working-directory: example
         run: |
-          flutter pub get
           flutter analyze --fatal-infos
           flutter test
 
@@ -58,7 +60,6 @@ jobs:
       - name: Analyze and build hybrid example (Web and Android)
         working-directory: example_hybrid
         run: |
-          flutter pub get
           flutter analyze --fatal-infos
           flutter test
           flutter build web
