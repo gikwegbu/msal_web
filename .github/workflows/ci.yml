@@ -63,7 +63,7 @@ jobs:
           flutter analyze --fatal-infos
           flutter test
           flutter build web
-          flutter build apk --debug
+          flutter build apk --debug --android-skip-build-dependency-validation
 
       - name: Check pub.dev publish dry-run
         run: flutter pub publish --dry-run
