@@ -66,7 +66,9 @@ jobs:
           flutter build apk --debug --android-skip-build-dependency-validation
 
       - name: Check pub.dev publish dry-run
-        run: flutter pub publish --dry-run
+        run: |
+          git checkout -- analysis_options.yaml example/analysis_options.yaml example_hybrid/analysis_options.yaml
+          flutter pub publish --dry-run
 
       - name: Run pana score check
         run: |
