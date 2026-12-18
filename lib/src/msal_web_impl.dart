@@ -100,8 +100,8 @@ class MsalWeb {
     if (jsRedirectResult != null) {
       final result = _fromJsAuthResult(jsRedirectResult);
       _redirectResult = result;
-      if (pca.getActiveAccount() == null && jsRedirectResult.account != null) {
-        pca.setActiveAccount(jsRedirectResult.account);
+      if (jsRedirectResult.account != null) {
+        await _activateAccount(pca, jsRedirectResult.account!);
       }
     }
 
@@ -137,7 +137,7 @@ class MsalWeb {
     );
     final jsResult = await awaitMsalAuthResult(pca.loginPopup(request));
     if (jsResult.account != null) {
-      pca.setActiveAccount(jsResult.account);
+      await _activateAccount(pca, jsResult.account!);
     }
     return _fromJsAuthResult(jsResult);
   }
@@ -163,9 +163,11 @@ class MsalWeb {
 
   /// Acquires a token silently from cache, refresh token, or hidden iframe.
   ///
-  /// Uses [account] if supplied, falling back to [activeAccount] or the first
-  /// cached account. Throws [MsalInteractionRequiredException] when no account
-  /// is cached or when user interaction (sign-in, MFA, consent) is required.
+  /// Uses [account] if supplied, otherwise [activeAccount]. If no active
+  /// account is set, falls back only when **exactly one** account is cached
+  /// (activating it first). Throws [MsalInteractionRequiredException] when no
+  /// unambiguous account is cached or when user interaction (sign-in, MFA,
+  /// consent) is required.
   Future<MsalAuthResult> acquireTokenSilent({
     required List<String> scopes,
     MsalAccount? account,
@@ -206,7 +208,7 @@ class MsalWeb {
     );
     final jsResult = await awaitMsalAuthResult(pca.acquireTokenPopup(request));
     if (jsResult.account != null) {
-      pca.setActiveAccount(jsResult.account);
+      await _activateAccount(pca, jsResult.account!);
     }
     return _fromJsAuthResult(jsResult);
   }
@@ -237,6 +239,10 @@ class MsalWeb {
 
   /// Signs the user out.
   ///
+  /// When [account] is omitted (`null`), clears **all** cached accounts and
+  /// the active account. When [account] is supplied, signs out only that
+  /// specific account.
+  ///
   /// - [MsalLogoutMode.local]: clears MSAL's browser cache only via
   ///   `clearCache()` without navigating to Microsoft.
   /// - [MsalLogoutMode.popup]: clears the cache and opens Microsoft's sign-out
@@ -248,9 +254,8 @@ class MsalWeb {
     MsalAccount? account,
   }) async {
     final pca = _requireInitialized();
-    final jsAccount = account != null
-        ? _lookupOrConstructJsAccount(pca, account)
-        : pca.getActiveAccount();
+    final jsAccount =
+        account != null ? _lookupOrConstructJsAccount(pca, account) : null;
     final postLogoutRedirectUri =
         config.postLogoutRedirectUri ?? getWindowOrigin();
 
@@ -261,9 +266,11 @@ class MsalWeb {
               ? pca.clearCache(JsMsalClearCacheRequest(account: jsAccount))
               : pca.clearCache(),
         );
-        pca.setActiveAccount(null);
+        _clearActiveIfMatching(pca, account);
         _redirectResult = null;
       case MsalLogoutMode.popup:
+        // Do not await before logoutPopup so browsers (especially Safari) do
+        // not block the popup window.
         await awaitMsalVoid(
           pca.logoutPopup(
             jsAccount != null
@@ -276,9 +283,26 @@ class MsalWeb {
                   ),
           ),
         );
-        pca.setActiveAccount(null);
+        if (jsAccount == null && pca.getAllAccounts().toDart.isNotEmpty) {
+          await awaitMsalVoid(pca.clearCache());
+        }
+        _clearActiveIfMatching(pca, account);
         _redirectResult = null;
       case MsalLogoutMode.redirect:
+        if (jsAccount == null) {
+          final activeHomeId = pca.getActiveAccount()?.homeAccountId;
+          final all = pca.getAllAccounts().toDart;
+          for (final cached in all) {
+            if (activeHomeId != null && cached.homeAccountId == activeHomeId) {
+              continue;
+            }
+            if (all.length > 1) {
+              await awaitMsalVoid(
+                pca.clearCache(JsMsalClearCacheRequest(account: cached)),
+              );
+            }
+          }
+        }
         _redirectResult = null;
         await awaitMsalVoid(
           pca.logoutRedirect(
@@ -377,6 +401,41 @@ class MsalWeb {
     return pca;
   }
 
+  Future<void> _activateAccount(
+    JsPublicClientApplication pca,
+    JsMsalAccountInfo signedInAccount,
+  ) async {
+    pca.setActiveAccount(signedInAccount);
+    if (!config.singleAccountMode) {
+      return;
+    }
+
+    final signedInHomeId = signedInAccount.homeAccountId;
+    final allAccounts = pca.getAllAccounts().toDart;
+    for (final other in allAccounts) {
+      if (other.homeAccountId != signedInHomeId) {
+        await awaitMsalVoid(
+          pca.clearCache(JsMsalClearCacheRequest(account: other)),
+        );
+      }
+    }
+    pca.setActiveAccount(signedInAccount);
+  }
+
+  void _clearActiveIfMatching(
+    JsPublicClientApplication pca,
+    MsalAccount? targetAccount,
+  ) {
+    if (targetAccount == null) {
+      pca.setActiveAccount(null);
+      return;
+    }
+    final active = pca.getActiveAccount();
+    if (active != null && active.homeAccountId == targetAccount.homeAccountId) {
+      pca.setActiveAccount(null);
+    }
+  }
+
   JsMsalAccountInfo? _resolveJsAccount(
     JsPublicClientApplication pca,
     MsalAccount? account,
@@ -389,7 +448,11 @@ class MsalWeb {
       return active;
     }
     final all = pca.getAllAccounts().toDart;
-    return all.isNotEmpty ? all.first : null;
+    if (all.length == 1) {
+      pca.setActiveAccount(all.single);
+      return all.single;
+    }
+    return null;
   }
 
   JsMsalAccountInfo _lookupOrConstructJsAccount(

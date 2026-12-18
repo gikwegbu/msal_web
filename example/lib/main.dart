@@ -111,10 +111,9 @@ class _MsalHomePageState extends State<MsalHomePage> {
       _account = widget.initialRedirectResult!.account;
       _status = 'Signed in via redirect.';
     } else if (MsalWeb.isSupported) {
+      final accounts = widget.msal.getAllAccounts();
       final existing = widget.msal.activeAccount ??
-          (widget.msal.getAllAccounts().isNotEmpty
-              ? widget.msal.getAllAccounts().first
-              : null);
+          (accounts.length == 1 ? accounts.single : null);
       if (existing != null) {
         widget.msal.setActiveAccount(existing);
         _account = existing;

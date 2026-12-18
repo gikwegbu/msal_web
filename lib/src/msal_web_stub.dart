@@ -60,6 +60,9 @@ class MsalWeb {
 
   /// Acquires a token silently from cache, refresh token, or hidden iframe.
   ///
+  /// Uses [account] if supplied, otherwise [activeAccount]. If no active
+  /// account is set, falls back only when **exactly one** account is cached.
+  ///
   /// Throws [UnsupportedError] on non-web platforms.
   Future<MsalAuthResult> acquireTokenSilent({
     required List<String> scopes,
@@ -94,6 +97,10 @@ class MsalWeb {
       throw _unsupported('setActiveAccount');
 
   /// Signs the user out.
+  ///
+  /// When [account] is omitted (`null`), clears **all** cached accounts and
+  /// the active account. When [account] is supplied, signs out only that
+  /// specific account.
   ///
   /// - [MsalLogoutMode.local]: clears MSAL's local cache only (no Microsoft
   ///   page is opened).

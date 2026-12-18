@@ -20,6 +20,7 @@ void main() {
       );
       expect(config.loadMsalScript, isTrue);
       expect(config.knownAuthorities, isEmpty);
+      expect(config.singleAccountMode, isTrue);
     });
 
     test('accepts valid custom configuration', () {
@@ -32,6 +33,7 @@ void main() {
         msalScriptUrl: 'https://cdn.example.com/msal-browser.min.js',
         loadMsalScript: false,
         knownAuthorities: const <String>['contoso.b2clogin.com'],
+        singleAccountMode: false,
       );
 
       expect(
@@ -43,6 +45,7 @@ void main() {
       expect(config.cacheLocation, MsalCacheLocation.memoryStorage);
       expect(config.loadMsalScript, isFalse);
       expect(config.knownAuthorities, const <String>['contoso.b2clogin.com']);
+      expect(config.singleAccountMode, isFalse);
     });
 
     test('rejects empty or whitespace clientId', () {

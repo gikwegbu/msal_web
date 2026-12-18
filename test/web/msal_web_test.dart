@@ -21,9 +21,11 @@ void _installFakeMsal() {
         lastSilentRequest: null,
         lastAcquirePopupRequest: null,
         lastClearCacheRequest: null,
+        clearCacheRequests: [],
         lastLogoutPopupRequest: null,
         lastLogoutRedirectRequest: null,
         redirectResult: null,
+        nextLoginAccount: null,
         failNextInitWith: null,
         failNextLoginPopupWith: null,
         failNextSilentWith: null,
@@ -31,13 +33,39 @@ void _installFakeMsal() {
         activeAccount: null,
       };
 
+      function upsertAccount(account) {
+        const idx = state.accounts.findIndex(
+          (a) => a.homeAccountId === account.homeAccountId
+        );
+        if (idx >= 0) {
+          state.accounts[idx] = account;
+        } else {
+          state.accounts.push(account);
+        }
+      }
+
+      function removeAccountByRequest(request) {
+        if (request && request.account) {
+          const targetId = request.account.homeAccountId;
+          state.accounts = state.accounts.filter(
+            (a) => a.homeAccountId !== targetId
+          );
+          if (state.activeAccount && state.activeAccount.homeAccountId === targetId) {
+            state.activeAccount = null;
+          }
+        } else {
+          state.accounts = [];
+          state.activeAccount = null;
+        }
+      }
+
       function makeAuthResult(scopes, account) {
         return {
           idToken: 'fake-id-token',
           accessToken: 'fake-access-token',
           scopes: scopes || ['openid', 'profile', 'email'],
           expiresOn: new Date(Date.UTC(2030, 0, 1, 12, 0, 0)),
-          account: account || {
+          account: account || state.nextLoginAccount || {
             username: 'alex@example.com',
             name: 'Alex Example',
             homeAccountId: 'uid.tid',
@@ -64,6 +92,9 @@ void _installFakeMsal() {
         }
 
         async handleRedirectPromise() {
+          if (state.redirectResult && state.redirectResult.account) {
+            upsertAccount(state.redirectResult.account);
+          }
           return state.redirectResult;
         }
 
@@ -75,7 +106,7 @@ void _installFakeMsal() {
             throw err;
           }
           const result = makeAuthResult(request && request.scopes);
-          state.accounts = [result.account];
+          upsertAccount(result.account);
           return result;
         }
 
@@ -96,7 +127,7 @@ void _installFakeMsal() {
         async acquireTokenPopup(request) {
           state.lastAcquirePopupRequest = request;
           const result = makeAuthResult(request.scopes, request.account);
-          state.accounts = [result.account];
+          upsertAccount(result.account);
           return result;
         }
 
@@ -119,18 +150,22 @@ void _installFakeMsal() {
         }
 
         async clearCache(request) {
-          state.lastClearCacheRequest = request || null;
-          state.accounts = [];
+          const recorded = request || null;
+          state.lastClearCacheRequest = recorded;
+          state.clearCacheRequests.push(recorded);
+          removeAccountByRequest(recorded);
         }
 
         async logoutPopup(request) {
-          state.lastLogoutPopupRequest = request || null;
-          state.accounts = [];
+          const recorded = request || null;
+          state.lastLogoutPopupRequest = recorded;
+          removeAccountByRequest(recorded);
         }
 
         async logoutRedirect(request) {
-          state.lastLogoutRedirectRequest = request || null;
-          state.accounts = [];
+          const recorded = request || null;
+          state.lastLogoutRedirectRequest = recorded;
+          removeAccountByRequest(recorded);
         }
       }
 
@@ -424,7 +459,7 @@ void main() {
     expect(msal.getAllAccounts(), isEmpty);
     expect(
       _fakeState.getProperty<JSAny?>('lastClearCacheRequest'.toJS),
-      isNotNull,
+      isNull,
     );
 
     await msal.loginPopup();
@@ -432,6 +467,7 @@ void main() {
     expect(msal.activeAccount, isNull);
     final popupReq = _fakeState
         .getProperty<JSAny?>('lastLogoutPopupRequest'.toJS)! as JSObject;
+    expect(popupReq.getProperty<JSAny?>('account'.toJS), isNull);
     expect(
       (popupReq.getProperty<JSAny?>('postLogoutRedirectUri'.toJS)! as JSString)
           .toDart,
@@ -442,11 +478,221 @@ void main() {
     await msal.logout(mode: MsalLogoutMode.redirect);
     final redirectReq = _fakeState
         .getProperty<JSAny?>('lastLogoutRedirectRequest'.toJS)! as JSObject;
+    expect(redirectReq.getProperty<JSAny?>('account'.toJS), isNull);
     expect(
       (redirectReq.getProperty<JSAny?>('postLogoutRedirectUri'.toJS)!
               as JSString)
           .toDart,
       'https://app.example.com/signed-out',
     );
+  });
+
+  test(
+      'acquireTokenSilent activates sole cached account when activeAccount '
+      'is null, and throws when multiple accounts are cached', () async {
+    _jsEval('''
+      globalThis.__fakeMsalState.accounts = [
+        {
+          username: 'only@example.com',
+          name: 'Only User',
+          homeAccountId: 'only.tid',
+          localAccountId: 'only-oid',
+          tenantId: 'only-tid',
+          environment: 'login.microsoftonline.com',
+        },
+      ];
+      globalThis.__fakeMsalState.activeAccount = null;
+    ''');
+
+    final msal = MsalWeb(MsalWebConfig(clientId: 'YOUR_CLIENT_ID'));
+    await msal.initialize();
+
+    final silent = await msal.acquireTokenSilent(
+      scopes: const <String>['User.Read'],
+    );
+    expect(silent.account.username, 'only@example.com');
+    expect(msal.activeAccount?.homeAccountId, 'only.tid');
+
+    _jsEval('''
+      globalThis.__fakeMsalState.accounts = [
+        {
+          username: 'a@example.com',
+          name: 'User A',
+          homeAccountId: 'a.tid',
+          localAccountId: 'a-oid',
+          tenantId: 'a-tid',
+          environment: 'login.microsoftonline.com',
+        },
+        {
+          username: 'b@example.com',
+          name: 'User B',
+          homeAccountId: 'b.tid',
+          localAccountId: 'b-oid',
+          tenantId: 'b-tid',
+          environment: 'login.microsoftonline.com',
+        },
+      ];
+      globalThis.__fakeMsalState.activeAccount = null;
+    ''');
+
+    await expectLater(
+      msal.acquireTokenSilent(scopes: const <String>['User.Read']),
+      throwsA(
+        isA<MsalInteractionRequiredException>().having(
+          (MsalInteractionRequiredException e) => e.errorCode,
+          'errorCode',
+          'no_account_error',
+        ),
+      ),
+    );
+  });
+
+  test(
+      'interactive sign-in enforces single account by default and respects '
+      'singleAccountMode: false', () async {
+    _jsEval('''
+      const accountA = {
+        username: 'a@example.com',
+        name: 'User A',
+        homeAccountId: 'a.tid',
+        localAccountId: 'a-oid',
+        tenantId: 'a-tid',
+        environment: 'login.microsoftonline.com',
+      };
+      const accountB = {
+        username: 'b@example.com',
+        name: 'User B',
+        homeAccountId: 'b.tid',
+        localAccountId: 'b-oid',
+        tenantId: 'b-tid',
+        environment: 'login.microsoftonline.com',
+      };
+      globalThis.__fakeMsalState.accounts = [accountA];
+      globalThis.__fakeMsalState.activeAccount = accountA;
+      globalThis.__fakeMsalState.nextLoginAccount = accountB;
+    ''');
+
+    final singleClient = MsalWeb(MsalWebConfig(clientId: 'YOUR_CLIENT_ID'));
+    await singleClient.initialize();
+    await singleClient.loginPopup();
+
+    expect(singleClient.activeAccount?.homeAccountId, 'b.tid');
+    expect(
+      singleClient.getAllAccounts().map((a) => a.homeAccountId).toList(),
+      const <String>['b.tid'],
+    );
+
+    // Redirect sign-in also replaces a previously active account.
+    _jsEval('''
+      const accountC = {
+        username: 'c@example.com',
+        name: 'User C',
+        homeAccountId: 'c.tid',
+        localAccountId: 'c-oid',
+        tenantId: 'c-tid',
+        environment: 'login.microsoftonline.com',
+      };
+      globalThis.__fakeMsalState.redirectResult = {
+        idToken: 'redirect-id',
+        accessToken: 'redirect-access',
+        scopes: ['openid'],
+        expiresOn: new Date(Date.UTC(2030, 0, 1, 0, 0, 0)),
+        account: accountC,
+      };
+    ''');
+
+    final redirectClient = MsalWeb(MsalWebConfig(clientId: 'YOUR_CLIENT_ID'));
+    await redirectClient.initialize();
+    expect(redirectClient.activeAccount?.homeAccountId, 'c.tid');
+    expect(
+      redirectClient.getAllAccounts().map((a) => a.homeAccountId).toList(),
+      const <String>['c.tid'],
+    );
+
+    // Multi-account opt-out retains existing cached accounts.
+    _jsEval('''
+      globalThis.__fakeMsalState.redirectResult = null;
+      globalThis.__fakeMsalState.nextLoginAccount = {
+        username: 'd@example.com',
+        name: 'User D',
+        homeAccountId: 'd.tid',
+        localAccountId: 'd-oid',
+        tenantId: 'd-tid',
+        environment: 'login.microsoftonline.com',
+      };
+    ''');
+
+    final multiClient = MsalWeb(
+      MsalWebConfig(
+        clientId: 'YOUR_CLIENT_ID',
+        singleAccountMode: false,
+      ),
+    );
+    await multiClient.initialize();
+    await multiClient.loginPopup();
+    expect(multiClient.activeAccount?.homeAccountId, 'd.tid');
+    expect(
+      multiClient.getAllAccounts().map((a) => a.homeAccountId).toList(),
+      const <String>['c.tid', 'd.tid'],
+    );
+  });
+
+  test(
+      'logout with no account clears all cached accounts; logout with '
+      'explicit account removes only that account', () async {
+    _jsEval('''
+      const accountA = {
+        username: 'a@example.com',
+        name: 'User A',
+        homeAccountId: 'a.tid',
+        localAccountId: 'a-oid',
+        tenantId: 'a-tid',
+        environment: 'login.microsoftonline.com',
+      };
+      const accountB = {
+        username: 'b@example.com',
+        name: 'User B',
+        homeAccountId: 'b.tid',
+        localAccountId: 'b-oid',
+        tenantId: 'b-tid',
+        environment: 'login.microsoftonline.com',
+      };
+      globalThis.__fakeMsalState.accounts = [accountA, accountB];
+      globalThis.__fakeMsalState.activeAccount = accountA;
+    ''');
+
+    final msal = MsalWeb(
+      MsalWebConfig(
+        clientId: 'YOUR_CLIENT_ID',
+        singleAccountMode: false,
+      ),
+    );
+    await msal.initialize();
+
+    final accountA = msal.getAllAccounts().first;
+    await msal.logout(mode: MsalLogoutMode.local, account: accountA);
+    expect(msal.activeAccount, isNull);
+    expect(
+      msal.getAllAccounts().map((a) => a.homeAccountId).toList(),
+      const <String>['b.tid'],
+    );
+
+    // Re-add A and test full local logout with no account specified.
+    _jsEval('''
+      globalThis.__fakeMsalState.accounts.push({
+        username: 'a@example.com',
+        name: 'User A',
+        homeAccountId: 'a.tid',
+        localAccountId: 'a-oid',
+        tenantId: 'a-tid',
+        environment: 'login.microsoftonline.com',
+      });
+      globalThis.__fakeMsalState.activeAccount =
+        globalThis.__fakeMsalState.accounts[0];
+    ''');
+
+    await msal.logout(mode: MsalLogoutMode.local);
+    expect(msal.activeAccount, isNull);
+    expect(msal.getAllAccounts(), isEmpty);
   });
 }

@@ -30,6 +30,7 @@ class MsalWebConfig {
     this.msalScriptUrl = defaultMsalScriptUrl,
     this.loadMsalScript = true,
     this.knownAuthorities = const <String>[],
+    this.singleAccountMode = true,
   }) {
     if (clientId.trim().isEmpty) {
       throw ArgumentError.value(
@@ -103,6 +104,16 @@ class MsalWebConfig {
   /// authorities. Empty by default.
   final List<String> knownAuthorities;
 
+  /// Whether interactive sign-in flows (`loginPopup`, `acquireTokenPopup`, and
+  /// `loginRedirect` via `handleRedirectResult`) enforce a single cached
+  /// Microsoft account.
+  ///
+  /// Defaults to `true`: after a successful interactive sign-in, the signed-in
+  /// account is set active and any other cached accounts are removed via
+  /// `clearCache({ account: other })`. Set to `false` only if your app
+  /// explicitly supports switching between multiple cached accounts.
+  final bool singleAccountMode;
+
   static void _validateHttpsUri(String value, String name) {
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
@@ -135,5 +146,6 @@ class MsalWebConfig {
       'redirectUri: $redirectUri, '
       'postLogoutRedirectUri: $postLogoutRedirectUri, '
       'cacheLocation: $cacheLocation, '
-      'loadMsalScript: $loadMsalScript)';
+      'loadMsalScript: $loadMsalScript, '
+      'singleAccountMode: $singleAccountMode)';
 }

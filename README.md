@@ -277,6 +277,16 @@ Never trust claims decoded on the client alone. Your backend **must** verify eve
 - **ID token (`result.idToken`):** proves *who the user is* to your app/backend login endpoint (`aud` == your client ID). Use it when establishing your own backend session or verifying user identity.
 - **Access token (`result.accessToken`):** authorises calls to a **resource API** (such as Microsoft Graph or your own registered backend API with a custom scope like `api://<API_CLIENT_ID>/access_as_user`). Do not send a Microsoft Graph access token to your own backend API—request a scope exposed by your own API instead.
 
+### Handling backend account rejection
+
+If Microsoft sign-in succeeds on the client but your backend rejects the account (for example, HTTP `401`/`403` because the user is not provisioned or belongs to an unapproved tenant), clear MSAL's local cache immediately before prompting the user to try another account:
+
+```dart
+await msal.logout(mode: MsalLogoutMode.local);
+```
+
+This ensures the rejected account is removed from `sessionStorage` and cannot be silently reused on a subsequent page refresh.
+
 ---
 
 ## Part 5: Security
@@ -299,15 +309,18 @@ Always test your CSP in report-only mode (`Content-Security-Policy-Report-Only`)
 Content-Security-Policy:
   default-src 'self';
   script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
-  connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com https://www.gstatic.com;
+  connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com https://www.gstatic.com https://fonts.gstatic.com;
+  font-src 'self' https://fonts.gstatic.com;
   frame-src 'self' https://login.microsoftonline.com;
   worker-src 'self' blob:;
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob:;
 ```
 
-- Remove `https://www.gstatic.com` if you self-host Flutter CanvasKit/Skwasm (`--no-web-resources-cdn`).
+- Remove `https://www.gstatic.com` only if you self-host Flutter CanvasKit/Skwasm (`--no-web-resources-cdn`) **and** do not load Firebase JS SDKs (`firebase_core` / FlutterFire loads scripts from `https://www.gstatic.com` on web).
+- Keep `https://fonts.gstatic.com` in both `font-src` and `connect-src` if your Flutter web app fetches Google Fonts or fallback fonts at runtime.
 - Remove `https://graph.microsoft.com` if you do not call Microsoft Graph, and add your own backend API origin to `connect-src`.
+- Note on header scoping: a CSP attached only to `index.html` (for example, an IIS `<location path="index.html">` block) does not govern service workers such as `firebase-messaging-sw.js`—service workers inherit CSP from their own HTTP response headers.
 - Do **not** set `Cross-Origin-Opener-Policy: same-origin` on `/redirect.html` (it is safe on your main app page with MSAL v5's redirect bridge, provided `/redirect.html` omits COOP).
 
 ### Self-hosting MSAL.js vs a CDN
